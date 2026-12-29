@@ -698,27 +698,23 @@ export function ExportPanel({
           className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3 font-mono text-[11px] leading-relaxed text-[var(--text-secondary)] focus:outline-none focus:border-[var(--accent)]"
         />
 
-        <div className="flex items-center justify-between gap-2 mt-2.5">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => restoreBackup(jsonText, 'Applied profile JSON to live avatar.')}
-              className="rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
-            >
-              Apply JSON
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadJson}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              Download Backup
-            </button>
-          </div>
-          {jsonStatus && (
-            <span className="text-[11px] text-[var(--text-secondary)] truncate">{jsonStatus}</span>
-          )}
+        <div className="flex items-center gap-2 mt-2.5">
+          <button
+            type="button"
+            onClick={() => restoreBackup(jsonText, 'Applied profile JSON to live avatar.')}
+            className="rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
+          >
+            Apply JSON
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadJson}
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            Download Backup
+          </button>
         </div>
+        {jsonStatus && <p className="mt-2 text-[11px] text-[var(--text-secondary)]">{jsonStatus}</p>}
       </div>
     </div>
   );
