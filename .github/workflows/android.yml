@@ -31,6 +31,20 @@ jobs:
         run: |
           [ -d android ] || npx cap add android
           npx cap sync android
+      # Android only installs an update that is signed with the same key as the app on the phone.
+      # Gradle signs with debug.keystore in ANDROID_USER_HOME, and makes a new one if it is missing.
+      - name: Set up the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/android-user"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/android-user" >> "$GITHUB_ENV"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/android-user/debug.keystore"
+            keytool -list -keystore "$RUNNER_TEMP/android-user/debug.keystore" -storepass android -alias androiddebugkey
+          else
+            echo "::warning::There is no ANDROID_KEYSTORE_BASE64 secret, so this APK gets a one-time key and cannot update an installed app."
+          fi
       - name: Build debug APK
         working-directory: android
         run: |
@@ -40,6 +54,11 @@ jobs:
         run: |
           mkdir -p out
           cp android/app/build/outputs/apk/debug/app-debug.apk out/rig-forge-debug.apk
+      - name: Check that the APK is signed with that key
+        run: |
+          key=$(keytool -exportcert -keystore "$ANDROID_USER_HOME/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d ' ' -f 1)
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs out/rig-forge-debug.apk | tee certs.txt
+          grep -q "$key" certs.txt
       - uses: actions/upload-artifact@v4
         with:
           name: rig-forge-android
