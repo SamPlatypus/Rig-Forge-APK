@@ -20,11 +20,8 @@ export function onSaveStatus(listener: (status: SaveStatus) => void): () => void
 const announce = (kind: SaveStatus['kind'], message: string) =>
   listeners.forEach((listener) => listener({ kind, message }));
 
-/** Error codes of the Filesystem plugin. */
-const PERMISSION_DENIED = 'OS-PLUG-FILE-0007';
+/** The Filesystem plugin's error code for a missing file. */
 const NOT_FOUND = 'OS-PLUG-FILE-0008';
-
-const errorCode = (err: unknown) => (err as { code?: string } | null)?.code;
 
 /** A multiple of 3, so that each piece of base64 can be decoded on its own. */
 const CHUNK_BYTES = 3 * 256 * 1024;
@@ -51,7 +48,7 @@ async function existsInDocuments(path: string): Promise<boolean> {
     await Filesystem.stat({ path, directory: Directory.Documents });
     return true;
   } catch (err) {
-    if (errorCode(err) === NOT_FOUND) return false;
+    if ((err as { code?: string } | null)?.code === NOT_FOUND) return false;
     throw err;
   }
 }
@@ -61,6 +58,8 @@ async function existsInDocuments(path: string): Promise<boolean> {
  * Returns that name, or null on Android 10 and older, where the app may not write to Documents.
  */
 async function saveToDocuments(blob: Blob, filename: string): Promise<string | null> {
+  const { publicStorage } = await Filesystem.checkPermissions();
+  if (publicStorage !== 'granted') return null;
   const dot = filename.indexOf('.');
   let failures = 0;
   for (let n = 1; ; n += 1) {
@@ -70,7 +69,6 @@ async function saveToDocuments(blob: Blob, filename: string): Promise<string | n
       await writeInChunks(blob, name, Directory.Documents);
       return name;
     } catch (err) {
-      if (errorCode(err) === PERMISSION_DENIED) return null;
       // A file from an earlier install can be hidden from the app and still block its name.
       failures += 1;
       if (failures === 3) throw err;
