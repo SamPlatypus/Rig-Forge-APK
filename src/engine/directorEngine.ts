@@ -259,10 +259,25 @@ export function computeTotalSceneDuration(scene: DirectorScene): number {
 }
 
 export function getSceneDefaultForSpecies(speciesId: string): DirectorScene {
-  if (speciesId === 'triangleAlien' || speciesId === 'abstractOrb') {
+  if (
+    speciesId === 'triangleAlien' ||
+    speciesId === 'abstractOrb' ||
+    speciesId === 'robot' ||
+    speciesId === 'jellyfish' ||
+    speciesId === 'unicorn' ||
+    speciesId === 'dragon' ||
+    speciesId === 'phoenix'
+  ) {
     return cloneDirectorScene(BUILTIN_DIRECTOR_SCENES[1]);
   }
-  if (speciesId === 'raccoon' || speciesId === 'cat' || speciesId === 'ibis') {
+  if (
+    speciesId === 'raccoon' ||
+    speciesId === 'cat' ||
+    speciesId === 'ibis' ||
+    speciesId === 'bat' ||
+    speciesId === 'vampire' ||
+    speciesId === 'kitsune'
+  ) {
     return cloneDirectorScene(BUILTIN_DIRECTOR_SCENES[2]);
   }
   return cloneDirectorScene(BUILTIN_DIRECTOR_SCENES[0]);

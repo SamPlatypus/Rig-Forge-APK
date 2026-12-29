@@ -28,10 +28,16 @@ import {
   SpringPhysicsEngine,
 } from './springPhysics';
 import {
+  buildPropsLibraryJson,
   countEquippedProps,
+  filterPropsForSlot,
+  formatPropPromptsForSlot,
   getAllSlotAnchors,
   getPropById,
+  getPropsForSlot,
+  PROP_CATALOG,
   PROP_SLOTS,
+  PROP_THEMES,
   randomizeEquippedProps,
   resolveEquippedProps,
 } from './propsEngine';
@@ -1072,6 +1078,79 @@ test('buildStandaloneHtmlBundle embeds equipped props and anchors with zero exte
   assert.ok(!/https?:\/\//i.test(html), 'Exported props HTML bundle must contain zero external URLs');
 });
 
+test('expanded props library ships 84 unique items (10+ new per zone) with themes, fit types, and visual prompts', () => {
+  const legacyIds = [
+    'sprout', 'crown', 'beanie', 'wizardHat', 'halo',
+    'roundSpecs', 'cyberVisor', 'monocle', 'bandaid',
+    'bandana', 'bowtie', 'bellCollar', 'pendant',
+    'cape', 'leafCloak', 'jetpack', 'wings',
+    'lantern', 'mug', 'wand', 'crystal',
+    'fireflies', 'runeRing', 'notes',
+  ];
+
+  // Zero breaking changes to legacy prop IDs
+  for (const id of legacyIds) {
+    assert.ok(getPropById(id), `Legacy prop "${id}" must remain in PROP_CATALOG`);
+  }
+
+  // Total 84 items, unique IDs
+  assert.equal(PROP_CATALOG.length, 84, 'PROP_CATALOG should contain 24 legacy + 60 new = 84 props');
+  const seen = new Set<string>();
+  for (const item of PROP_CATALOG) {
+    assert.ok(!seen.has(item.id), `Duplicate prop id "${item.id}"`);
+    seen.add(item.id);
+    assert.ok(item.label.trim().length > 0, `${item.id} must have a name`);
+    assert.ok(item.tagline.trim().length > 0, `${item.id} must have a description`);
+    assert.ok(item.visualPrompt.trim().length > 20, `${item.id} must have a vivid visualPrompt`);
+    assert.ok(item.fitType.trim().length > 0, `${item.id} must have a fitType`);
+    assert.ok(PROP_THEMES.some((t) => t.id === item.theme), `${item.id} has invalid theme "${item.theme}"`);
+  }
+
+  // Every zone has at least 10 new props and at least 2 of every theme
+  for (const slotMeta of PROP_SLOTS) {
+    const items = getPropsForSlot(slotMeta.id);
+    const newItems = items.filter((i) => !i.isLegacy);
+    assert.equal(newItems.length, 10, `${slotMeta.id} zone must add exactly 10 new props`);
+    for (const theme of PROP_THEMES) {
+      const themed = filterPropsForSlot(slotMeta.id, { theme: theme.id });
+      const themedNew = themed.filter((i) => !i.isLegacy);
+      assert.equal(themedNew.length, 2, `${slotMeta.id} zone must add 2 new ${theme.id} props`);
+    }
+    const promptMd = formatPropPromptsForSlot(slotMeta.id);
+    assert.ok(promptMd.includes('Visual Prompt:'), `${slotMeta.id} prompt export must include visual prompts`);
+  }
+
+  // Search filtering and JSON library export
+  const searchHits = filterPropsForSlot('head', { query: 'koi' });
+  assert.ok(searchHits.some((i) => i.id === 'cryoFishbowl'));
+  const json = JSON.parse(buildPropsLibraryJson());
+  assert.equal(json.totalProps, 84);
+  assert.equal(json.items.length, 84);
+
+  // Offline HTML export with weird expanded props has zero external URLs
+  const weirdDragon = createProfileFromSpecies(
+    BUILTIN_PROFILES[0],
+    BUILTIN_SPECIES.find((s) => s.id === 'dragon')!
+  );
+  weirdDragon.props = {
+    slots: {
+      head: 'neuralJackCrown',
+      face: 'porcelainCrackMask',
+      neck: 'venusTrapRuff',
+      back: 'solarSailArray',
+      hand: 'mimicTeacup',
+      aura: 'koiSpirits',
+    },
+    tintColor: '#22D3EE',
+    scale: 1.0,
+    springLag: true,
+  };
+  const weirdHtml = buildStandaloneHtmlBundle(weirdDragon, { includeEditor: true });
+  assert.ok(weirdHtml.includes('"neuralJackCrown"'));
+  assert.ok(weirdHtml.includes('"koiSpirits"'));
+  assert.ok(!/https?:\/\//i.test(weirdHtml), 'Expanded props HTML bundle must contain zero external URLs');
+});
+
 test('gazeEngine differentiates species presets, tracks cursor with eye-leads-head lag, fires saccades, detects audio peaks, and stays finite', () => {
   const labels = new Set<string>();
   for (const sp of BUILTIN_SPECIES) {
@@ -1425,10 +1504,27 @@ test('buildStandaloneHtmlBundle embeds DIRECTOR_SCENE with zero external URLs', 
   assert.ok(!/https?:\/\//i.test(html), 'Exported director HTML bundle must contain zero external URLs');
 });
 
-test('all 10 built-in species (including cat, platypus, bird, ibis) integrate across Passes 1-7', () => {
-  assert.equal(BUILTIN_SPECIES.length, 10);
-  const newIds = ['cat', 'platypus', 'bird', 'ibis'];
-  for (const id of newIds) {
+test('all 22 built-in species (Batch 1 + Batch 2 + Batch 3) integrate across Passes 1-7', () => {
+  assert.equal(BUILTIN_SPECIES.length, 22);
+  const batchIds = [
+    'cat',
+    'platypus',
+    'bird',
+    'ibis',
+    'jellyfish',
+    'moth',
+    'bat',
+    'centaur',
+    'unicorn',
+    'vampire',
+    'robot',
+    'dragon',
+    'kitsune',
+    'phoenix',
+    'owl',
+    'octopus',
+  ];
+  for (const id of batchIds) {
     assert.ok(
       BUILTIN_SPECIES.some((s) => s.id === id),
       `Missing species definition for ${id}`
@@ -1477,10 +1573,96 @@ test('all 10 built-in species (including cat, platypus, bird, ibis) integrate ac
     'Bird (Parrot) must include head-tilt animation sequence'
   );
 
-  // Caeley voice override & standalone offline HTML export for all 4 new presets
-  const caeleyVoice = resolveVoiceProfile('cat', 'caeley-cat');
-  assert.equal(caeleyVoice.id, 'voice-caeley-cat');
-  for (const presetId of ['caeley-cat', 'billie-platypus', 'kiwi-bird', 'binford-ibis']) {
+  // Batch 2 signature checks: Moth light-tracking + wing flutter, Bat sonar-ping, Jellyfish soft tentacles, Robot hydraulic-hiss
+  const moth = BUILTIN_SPECIES.find((s) => s.id === 'moth')!;
+  assert.match(getSpeciesGazePreset(moth).label, /light-tracking/i);
+  assert.ok(
+    generateBehaviorProfile(moth, { seed: 7 }).sequence.some((a) => /flutter/i.test(a.label)),
+    'Moth must include fluttering wing animation'
+  );
+
+  const bat = BUILTIN_SPECIES.find((s) => s.id === 'bat')!;
+  assert.ok(
+    generateBehaviorProfile(bat, { seed: 7 }).sequence.some((a) => /sonar/i.test(a.label)),
+    'Bat must include sonar-ping behavior'
+  );
+  assert.ok(
+    generateBehaviorProfile(bat, { seed: 7 }).sequence.some((a) => /wing-wrap/i.test(a.label)),
+    'Bat must include wing-wrap idle'
+  );
+
+  const jellyfish = BUILTIN_SPECIES.find((s) => s.id === 'jellyfish')!;
+  assert.ok(
+    getSpeciesSpringProfile(jellyfish).channels.tail.damping < 5,
+    'Jellyfish tentacles must use low-damping buoyant spring physics'
+  );
+
+  const robot = BUILTIN_SPECIES.find((s) => s.id === 'robot')!;
+  assert.ok(
+    generateBehaviorProfile(robot, { seed: 7 }).sequence.some((a) => /hydraulic/i.test(a.label)),
+    'Robot must include hydraulic-hiss idle'
+  );
+
+  // Batch 3 signature checks: Dragon ember puff & Treasure Watch, Kitsune foxfire & Multi-Tail Silk,
+  // Phoenix solar flare & Solar Horizon, Owl head swivel & Nocturnal Lock, Octopus buoyant tentacles
+  const dragon = BUILTIN_SPECIES.find((s) => s.id === 'dragon')!;
+  assert.match(getSpeciesGazePreset(dragon).label, /treasure watch/i);
+  assert.ok(
+    generateBehaviorProfile(dragon, { seed: 7 }).sequence.some((a) => /ember/i.test(a.label)),
+    'Dragon must include ember puff animation'
+  );
+
+  const kitsune = BUILTIN_SPECIES.find((s) => s.id === 'kitsune')!;
+  assert.match(getSpeciesSpringProfile(kitsune).label, /multi-tail silk/i);
+  assert.ok(
+    generateBehaviorProfile(kitsune, { seed: 7 }).sequence.some((a) => /foxfire/i.test(a.label)),
+    'Kitsune must include foxfire wisp animation'
+  );
+
+  const phoenix = BUILTIN_SPECIES.find((s) => s.id === 'phoenix')!;
+  assert.match(getSpeciesGazePreset(phoenix).label, /solar horizon/i);
+  assert.ok(
+    generateBehaviorProfile(phoenix, { seed: 7 }).sequence.some((a) => /solar flare/i.test(a.label)),
+    'Phoenix must include solar flare animation'
+  );
+
+  const owl = BUILTIN_SPECIES.find((s) => s.id === 'owl')!;
+  assert.match(getSpeciesGazePreset(owl).label, /nocturnal lock/i);
+  assert.ok(
+    generateBehaviorProfile(owl, { seed: 7 }).sequence.some((a) => /head swivel/i.test(a.label)),
+    'Owl must include head swivel behavior'
+  );
+
+  const octopus = BUILTIN_SPECIES.find((s) => s.id === 'octopus')!;
+  assert.ok(
+    getSpeciesSpringProfile(octopus).channels.tail.damping < 5,
+    'Octopus tentacles must use low-damping spring physics'
+  );
+
+  // Voice overrides & standalone offline HTML export for all Batch 1-3 presets (preserving sora-anime & sora-moth)
+  assert.ok(BUILTIN_PROFILES.some((p) => p.id === 'sora-anime'), 'Original sora-anime preset must remain intact');
+  assert.ok(BUILTIN_PROFILES.some((p) => p.id === 'sora-moth'), 'sora-moth preset must remain intact');
+  assert.equal(resolveVoiceProfile('cat', 'caeley-cat').id, 'voice-caeley-cat');
+  assert.equal(resolveVoiceProfile('moth', 'sora-moth').id, 'voice-sora-moth');
+
+  for (const presetId of [
+    'caeley-cat',
+    'billie-platypus',
+    'kiwi-bird',
+    'binford-ibis',
+    'annie-jellyfish',
+    'sora-moth',
+    'vesper-bat',
+    'chiron-centaur',
+    'lyra-unicorn',
+    'vlad-vampire',
+    'unit-r0b',
+    'ember-dragon',
+    'kumi-kitsune',
+    'solaris-phoenix',
+    'barnabas-owl',
+    'inky-octopus',
+  ]) {
     const preset = BUILTIN_PROFILES.find((p) => p.id === presetId);
     assert.ok(preset, `Missing built-in preset ${presetId}`);
     const html = buildStandaloneHtmlBundle(preset!, { includeEditor: false });
