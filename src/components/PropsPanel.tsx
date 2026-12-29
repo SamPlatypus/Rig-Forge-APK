@@ -32,6 +32,7 @@ import {
   randomizeEquippedProps,
   type PropTheme,
 } from '../engine/propsEngine';
+import { saveFile } from '../engine/saveFile';
 import type {
   AvatarProfile,
   EquippedPropsState,
@@ -107,12 +108,7 @@ export function PropsPanel({
 
   const exportLibraryJson = () => {
     const blob = new Blob([buildPropsLibraryJson()], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'rigforge-props-library.json';
-    a.click();
-    URL.revokeObjectURL(url);
+    void saveFile(blob, 'rigforge-props-library.json');
   };
 
   return (

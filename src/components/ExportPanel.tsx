@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, Eye, EyeOff, Film, Grid3X3, Monitor, Upload } from 'lucide-react';
 import { CreatureDnaPanel } from './CreatureDnaPanel';
+import { StageExportSection } from './StageExportSection';
 import { buildTransparentOverlayBundle } from '../engine/creatureDna';
 import { buildStandaloneHtmlBundle } from '../engine/exporter';
 import {
   generateSpriteSheetPng,
   recordLoopClipWebm,
-  triggerDownloadBlob,
-  triggerDownloadDataUrl,
   type SpriteSheetCaptureResult,
 } from '../engine/mediaExporter';
+import { saveFile } from '../engine/saveFile';
 import type { AvatarProfile, EmotionId } from '../engine/types';
 import type { VoiceProfile } from '../engine/voiceProfiles';
+
+type ProfileBackup = AvatarProfile & { voiceOverride?: Partial<VoiceProfile> };
 
 interface ExportPanelProps {
   profile: AvatarProfile;
@@ -20,6 +22,7 @@ interface ExportPanelProps {
   currentEmotion: EmotionId;
   onSetPoseForCapture: (emotion: EmotionId) => void;
   onUpdateProfile: (next: AvatarProfile) => void;
+  onImportProfile: (profile: AvatarProfile, voiceOverride?: Partial<VoiceProfile>) => void;
   onApplyDecodedDna: (
     profile: AvatarProfile,
     voiceOverride?: Partial<VoiceProfile>,
@@ -44,13 +47,16 @@ export function ExportPanel({
   currentEmotion,
   onSetPoseForCapture,
   onUpdateProfile,
+  onImportProfile,
   onApplyDecodedDna,
   onDownloadHtml,
   onDownloadSvg,
 }: ExportPanelProps) {
   const [includeEditor, setIncludeEditor] = useState(true);
   const [showPreviewFrame, setShowPreviewFrame] = useState(false);
-  const [jsonText, setJsonText] = useState(() => JSON.stringify(profile, null, 2));
+  // The voice settings live outside the profile, and a backup needs them too.
+  const toBackupJson = () => JSON.stringify({ ...profile, voiceOverride }, null, 2);
+  const [jsonText, setJsonText] = useState(toBackupJson);
   const [jsonStatus, setJsonStatus] = useState('');
   const [copied, setCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -154,10 +160,7 @@ export function ExportPanel({
       showNameBadge: overlayBadge,
       scale: overlayScale,
     });
-    triggerDownloadBlob(
-      new Blob([html], { type: 'text/html;charset=utf-8' }),
-      `${slugName}-overlay.html`
-    );
+    void saveFile(new Blob([html], { type: 'text/html;charset=utf-8' }), `${slugName}-overlay.html`);
   };
 
   const handleGenerateSpriteSheet = async () => {
@@ -219,25 +222,23 @@ export function ExportPanel({
     }
   };
 
-  const handleApplyJson = () => {
+  const restoreBackup = (text: string, successMessage: string) => {
     try {
-      const parsed = JSON.parse(jsonText) as AvatarProfile;
-      if (!parsed.visual || !parsed.personality || !parsed.movement || !parsed.voice) {
-        setJsonStatus('Missing required sections (visual, personality, movement, voice).');
+      const { voiceOverride: savedVoice, ...saved } = JSON.parse(text) as ProfileBackup;
+      if (!saved.visual || !saved.personality || !saved.movement || !saved.voice) {
+        setJsonStatus('This is not a Rig Forge backup.');
         return;
       }
-      onUpdateProfile({
-        ...parsed,
-        updatedAt: new Date().toISOString(),
-      });
-      setJsonStatus('Applied profile JSON to live avatar.');
+      onImportProfile({ ...saved, updatedAt: new Date().toISOString() }, savedVoice);
+      setJsonText(text);
+      setJsonStatus(successMessage);
     } catch (err) {
       setJsonStatus(err instanceof Error ? `Invalid JSON: ${err.message}` : 'Invalid JSON.');
     }
   };
 
   const handleCopyJson = async () => {
-    const formatted = JSON.stringify(profile, null, 2);
+    const formatted = toBackupJson();
     setJsonText(formatted);
     try {
       await navigator.clipboard.writeText(formatted);
@@ -249,31 +250,15 @@ export function ExportPanel({
   };
 
   const handleDownloadJson = () => {
-    triggerDownloadBlob(
-      new Blob([JSON.stringify(profile, null, 2)], { type: 'application/json' }),
-      `${slugName}-profile.json`
-    );
+    void saveFile(new Blob([toBackupJson()], { type: 'application/json' }), `${slugName}-profile.json`);
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = ''; // or picking the same file again would do nothing
     const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const text = String(reader.result ?? '');
-        const parsed = JSON.parse(text) as AvatarProfile;
-        if (!parsed.visual || !parsed.personality) {
-          setJsonStatus('Selected file is not a valid avatar profile JSON.');
-          return;
-        }
-        onUpdateProfile(parsed);
-        setJsonText(JSON.stringify(parsed, null, 2));
-        setJsonStatus(`Imported ${file.name}.`);
-      } catch {
-        setJsonStatus('Failed to parse uploaded JSON file.');
-      }
-    };
+    reader.onload = () => restoreBackup(String(reader.result ?? ''), `Imported ${file.name}.`);
     reader.readAsText(file);
   };
 
@@ -284,6 +269,12 @@ export function ExportPanel({
         profile={profile}
         voiceOverride={voiceOverride}
         onApplyDecodedDna={onApplyDecodedDna}
+      />
+
+      <StageExportSection
+        profile={profile}
+        voiceOverride={voiceOverride}
+        onUpdateProfile={onUpdateProfile}
       />
 
       {/* Single-file Deployment Bundle */}
@@ -529,11 +520,10 @@ export function ExportPanel({
           {sheetResult && (
             <button
               type="button"
-              onClick={() =>
-                sheetResult.blob
-                  ? triggerDownloadBlob(sheetResult.blob, `${slugName}-spritesheet.png`)
-                  : triggerDownloadDataUrl(sheetResult.dataUrl, `${slugName}-spritesheet.png`)
-              }
+              onClick={async () => {
+                const png = sheetResult.blob ?? (await (await fetch(sheetResult.dataUrl)).blob());
+                await saveFile(png, `${slugName}-spritesheet.png`);
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
@@ -620,7 +610,7 @@ export function ExportPanel({
           {loopBlob && (
             <button
               type="button"
-              onClick={() => triggerDownloadBlob(loopBlob, `${slugName}-loop.webm`)}
+              onClick={() => void saveFile(loopBlob, `${slugName}-loop.webm`)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] px-3 py-1.5 text-xs font-medium text-white transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
@@ -658,12 +648,12 @@ export function ExportPanel({
       <div>
         <div className="flex items-center justify-between gap-2 mb-2">
           <h2 className="text-xs font-semibold text-[var(--text-primary)]">
-            Character Definition JSON
+            Rig Forge Backup (JSON)
           </h2>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setJsonText(JSON.stringify(profile, null, 2))}
+              onClick={() => setJsonText(toBackupJson())}
               className="px-2 py-1 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] cursor-pointer"
             >
               Sync
@@ -694,6 +684,11 @@ export function ExportPanel({
           </div>
         </div>
 
+        <p className="mb-2.5 text-xs text-[var(--text-secondary)] leading-relaxed">
+          Keeps this character safe or moves it to another copy of Rig Forge. Stage Framework cannot
+          read this file.
+        </p>
+
         <textarea
           rows={10}
           aria-label="Character profile JSON editor"
@@ -707,7 +702,7 @@ export function ExportPanel({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleApplyJson}
+              onClick={() => restoreBackup(jsonText, 'Applied profile JSON to live avatar.')}
               className="rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
             >
               Apply JSON
@@ -717,7 +712,7 @@ export function ExportPanel({
               onClick={handleDownloadJson}
               className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              Download JSON
+              Download Backup
             </button>
           </div>
           {jsonStatus && (

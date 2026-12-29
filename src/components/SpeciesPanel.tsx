@@ -5,6 +5,7 @@ import {
   INTERPOLATION_MAX_MS,
   INTERPOLATION_MIN_MS,
 } from '../engine/emotionInterpolator';
+import { saveFile } from '../engine/saveFile';
 import {
   applySpeciesToProfile,
   BODY_PLAN_OPTIONS,
@@ -150,14 +151,10 @@ export function SpeciesPanel({
     window.setTimeout(() => setSaveMessage(''), 2200);
   };
 
-  const handleExportSpeciesJson = () => {
+  const handleExportSpeciesJson = async () => {
     const blob = new Blob([JSON.stringify(species, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${species.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'species'}.species.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const slugName = species.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'species';
+    if (!(await saveFile(blob, `${slugName}.species.json`))) return;
     setSaveMessage('Downloaded species JSON');
     window.setTimeout(() => setSaveMessage(''), 2000);
   };

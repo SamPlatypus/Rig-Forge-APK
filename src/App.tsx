@@ -7,6 +7,7 @@ import { ExportPanel } from './components/ExportPanel';
 import { InteractionPanel } from './components/InteractionPanel';
 import { PersonalityPanel } from './components/PersonalityPanel';
 import { PropsPanel } from './components/PropsPanel';
+import { SaveToast } from './components/SaveToast';
 import { SpeciesPanel } from './components/SpeciesPanel';
 import { SpeechPanel } from './components/SpeechPanel';
 import { StudioPanel } from './components/StudioPanel';
@@ -53,6 +54,7 @@ import {
   type InteractionLogEntry,
   type InteractionType,
 } from './engine/interactionEngine';
+import { saveFile } from './engine/saveFile';
 import { buildCadenceSpeechPlan, SpeechEngine } from './engine/speechEngine';
 import { resolveVoiceProfile, type VoiceProfile } from './engine/voiceProfiles';
 import {
@@ -942,6 +944,20 @@ export default function App() {
     showNotice(`Created ${copy.name}`);
   };
 
+  /** Restores a backup: over the character with the same ID, or as a new one if there is none. */
+  const handleImportProfile = (backup: AvatarProfile, savedVoice?: Partial<VoiceProfile>) => {
+    const id = backup.id ? String(backup.id) : `custom-${Date.now()}`;
+    const imported = migrateProfile({ ...backup, id });
+    setProfiles((prev) =>
+      prev.some((p) => p.id === imported.id)
+        ? prev.map((p) => (p.id === imported.id ? imported : p))
+        : [...prev, imported]
+    );
+    if (savedVoice) setVoiceOverrides((prev) => ({ ...prev, [imported.id]: savedVoice }));
+    setActiveId(imported.id);
+    showNotice(`Imported ${imported.name}`);
+  };
+
   const handleSpawnCreature = (species: SpeciesDefinition) => {
     const created = createProfileFromSpecies(activeProfile, species);
     created.environment = getDefaultEnvironmentForSpecies(species.id, created.id);
@@ -1291,7 +1307,7 @@ export default function App() {
     }
   };
 
-  const handleDownloadHtml = (includeEditor = true) => {
+  const handleDownloadHtml = async (includeEditor = true) => {
     const sp = getEffectiveSpecies(activeProfile);
     const activeVoice = resolveVoiceProfile(sp.id, activeProfile.id, voiceOverrides[activeProfile.id]);
     const html = buildStandaloneHtmlBundle(
@@ -1303,27 +1319,19 @@ export default function App() {
       }
     );
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${activeProfile.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'avatar'}-bundle.html`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showNotice('Exported single-file HTML bundle');
+    const slugName = activeProfile.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'avatar';
+    if (await saveFile(blob, `${slugName}-bundle.html`)) {
+      showNotice('Exported single-file HTML bundle');
+    }
   };
 
-  const handleDownloadSvg = () => {
+  const handleDownloadSvg = async () => {
     if (!svgRef.current) return;
     const serializer = new XMLSerializer();
     const raw = serializer.serializeToString(svgRef.current);
     const blob = new Blob([raw], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${activeProfile.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'avatar'}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showNotice('Saved SVG snapshot');
+    const slugName = activeProfile.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'avatar';
+    if (await saveFile(blob, `${slugName}.svg`)) showNotice('Saved SVG snapshot');
   };
 
   return (
@@ -1781,6 +1789,7 @@ export default function App() {
                     setEmotion(targetEmotion);
                   }}
                   onUpdateProfile={updateActiveProfile}
+                  onImportProfile={handleImportProfile}
                   onApplyDecodedDna={(decodedProfile, decodedVoiceOverride, shortCode) => {
                     updateActiveProfile(decodedProfile);
                     if (decodedVoiceOverride) {
@@ -1808,6 +1817,7 @@ export default function App() {
           </main>
         )}
       </VoiceLayer>
+      <SaveToast />
     </div>
   );
 }

@@ -40,7 +40,7 @@ function serializeSvgElement(svgEl: SVGSVGElement, width: number, height: number
 }
 
 /** Rasterizes the live SVG element to an Image via a local Blob URL (zero network). */
-async function rasterizeSvgFrame(
+export async function rasterizeSvgFrame(
   svgEl: SVGSVGElement,
   size: number
 ): Promise<HTMLImageElement> {
@@ -221,20 +221,4 @@ export async function recordLoopClipWebm(params: {
   recorder.stop();
   stream.getTracks().forEach((t) => t.stop());
   return done;
-}
-
-export function triggerDownloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 400);
-}
-
-export function triggerDownloadDataUrl(dataUrl: string, filename: string): void {
-  const a = document.createElement('a');
-  a.href = dataUrl;
-  a.download = filename;
-  a.click();
 }

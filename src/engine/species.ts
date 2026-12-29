@@ -1577,6 +1577,7 @@ export function createProfileFromSpecies(
         accessory: 'none',
         description: species.tagline,
       },
+      stage: undefined, // the base character's Stage Framework texts are about someone else
     },
     species,
     true

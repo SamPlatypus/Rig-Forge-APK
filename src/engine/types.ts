@@ -297,6 +297,16 @@ export interface VoiceProfileHooks {
   toneShifts: Record<EmotionId, ToneShift>;
 }
 
+export type StageRole = 'director' | 'friendbot';
+
+/** What Stage Framework needs and Rig Forge has no other setting for. Anything unset uses the drafted text. */
+export interface StageExportSettings {
+  role?: StageRole;
+  systemPrompt?: string;
+  constraints?: string; // one rule per line
+  voiceId?: string;
+}
+
 export interface AvatarProfile {
   id: string;
   name: string;
@@ -312,6 +322,7 @@ export interface AvatarProfile {
   props?: EquippedPropsState;
   gaze?: GazeReactiveConfig;
   affinity?: AffinityState;
+  stage?: StageExportSettings;
 }
 
 export interface EmotionPose {

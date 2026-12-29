@@ -70,7 +70,8 @@ export function buildStandaloneHtmlBundle(
     gaze: gazeCfg,
     affinity: affinityState,
   };
-  const safeProfileJson = JSON.stringify(bakedProfile).replace(/</g, '\\u003c');
+  // The Stage Framework texts are private notes that this shareable file has no use for.
+  const safeProfileJson = JSON.stringify({ ...bakedProfile, stage: undefined }).replace(/</g, '\\u003c');
   const safeEmotionsJson = JSON.stringify(EMOTION_POSES).replace(/</g, '\\u003c');
   const safeVisemesJson = JSON.stringify(VISEME_SHAPES).replace(/</g, '\\u003c');
   const safeVoiceProfilesJson = JSON.stringify(SPECIES_VOICE_PROFILES).replace(/</g, '\\u003c');
