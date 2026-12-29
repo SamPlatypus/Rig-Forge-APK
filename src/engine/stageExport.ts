@@ -6,7 +6,14 @@
  */
 import { getDefaultEnvironmentForSpecies, getHabitatVisualPalette } from './environmentEngine';
 import { getEffectiveSpecies } from './species';
-import type { AvatarProfile, EmotionId, PersonalityTraits, ReactionRule, StageRole } from './types';
+import type {
+  AvatarProfile,
+  EmotionId,
+  GestureId,
+  PersonalityTraits,
+  ReactionRule,
+  StageRole,
+} from './types';
 import { resolveVoiceProfile, type VoiceProfile } from './voiceProfiles';
 
 export interface StagePackage {
@@ -62,6 +69,9 @@ interface StageState {
   label: string;
   instruction: string;
   toneBias: string;
+  /** What the live character does. Without these, Stage Framework guesses it from the words above. */
+  rigEmotion?: EmotionId;
+  rigGesture?: GestureId;
 }
 
 interface StageTransition {
@@ -264,6 +274,8 @@ function buildStateMachine(reactions: ReactionRule[]) {
       label,
       instruction: `Reply in a ${feeling} way.${line ? ` For example: "${line}"` : ''}`,
       toneBias: withoutFullStop(rule.toneNote) || feeling,
+      rigEmotion: rule.emotion,
+      rigGesture: rule.gesture,
     });
 
     const goHere = (triggerKeywords: string[]) => ({ from: '*', to: id, triggerKeywords, reason: label });

@@ -138,6 +138,17 @@ test("the user's own answers are used, and a prompt that is too short is reporte
   assert.deepEqual(validateStagePackage(convert(profile)).map((issue) => issue.field), ['systemPrompt']);
 });
 
+test('each reaction keeps its own mood and gesture, and idle stays in the usual mood', () => {
+  for (const profile of BUILTIN_PROFILES) {
+    const [idle, ...reactions] = convert(profile).stateMachine.states;
+    assert.deepEqual(
+      reactions.map((state) => [state.label, state.rigEmotion, state.rigGesture]),
+      profile.personality.reactions.map((rule) => [rule.label, rule.emotion, rule.gesture])
+    );
+    assert.ok(!('rigEmotion' in idle) && !('rigGesture' in idle));
+  }
+});
+
 test('the whole character goes along to be drawn live, without its Stage answers', () => {
   const moved = getProfile('pip-frog');
   moved.environment = getDefaultEnvironmentForSpecies('dragon', 'ember-dragon');
