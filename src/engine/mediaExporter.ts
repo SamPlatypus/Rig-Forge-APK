@@ -185,6 +185,14 @@ export async function recordLoopClipWebm(params: {
     };
     recorder.onstop = () => {
       const blob = new Blob(chunks, { type: mimeType });
+      if (blob.size === 0) {
+        resolve({
+          ok: false,
+          durationMs: safeDuration,
+          error: 'This device was too slow to record the clip. Try a longer duration.',
+        });
+        return;
+      }
       const url = URL.createObjectURL(blob);
       resolve({
         ok: true,

@@ -36,11 +36,13 @@ function toBase64(blob: Blob): Promise<string> {
 }
 
 async function writeInChunks(blob: Blob, path: string, directory: Directory): Promise<void> {
-  for (let start = 0; start < blob.size; start += CHUNK_BYTES) {
+  let start = 0;
+  do {
     const data = await toBase64(blob.slice(start, start + CHUNK_BYTES));
     if (start === 0) await Filesystem.writeFile({ path, data, directory, recursive: true });
     else await Filesystem.appendFile({ path, data, directory });
-  }
+    start += CHUNK_BYTES;
+  } while (start < blob.size);
 }
 
 async function existsInDocuments(path: string): Promise<boolean> {
