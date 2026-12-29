@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeCreatureDna, encodeCreatureDna } from './creatureDna';
+import { getDefaultEnvironmentForSpecies } from './environmentEngine';
 import { buildStandaloneHtmlBundle } from './exporter';
 import { BUILTIN_PROFILES, cloneProfile } from './presets';
-import { createProfileFromSpecies, randomizeSpecies } from './species';
+import { createProfileFromSpecies, getEffectiveSpecies, randomizeSpecies } from './species';
 import { buildStagePackage, stageFileName, validateStagePackage, type StagePackage } from './stageExport';
 import type { AvatarProfile, ReactionRule } from './types';
 
@@ -135,6 +136,20 @@ test("the user's own answers are used, and a prompt that is too short is reporte
 
   profile.stage.systemPrompt = 'Be Pip.';
   assert.deepEqual(validateStagePackage(convert(profile)).map((issue) => issue.field), ['systemPrompt']);
+});
+
+test('the whole character goes along to be drawn live, without its Stage answers', () => {
+  const moved = getProfile('pip-frog');
+  moved.environment = getDefaultEnvironmentForSpecies('dragon', 'ember-dragon');
+  const creature = createProfileFromSpecies(BUILTIN_PROFILES[1], randomizeSpecies(3));
+  for (const profile of [...BUILTIN_PROFILES, moved, creature]) {
+    const { stage: _stage, ...character } = profile;
+    const pkg = convert({ ...character, stage: { systemPrompt: 'A private note about ponds.' } });
+    const environment =
+      profile.environment ??
+      getDefaultEnvironmentForSpecies(getEffectiveSpecies(profile).id, profile.id);
+    assert.deepEqual(JSON.parse(JSON.stringify(pkg)).rigProfile, { ...character, environment });
+  }
 });
 
 test('the answers travel with a DNA token but stay out of the shareable HTML', () => {

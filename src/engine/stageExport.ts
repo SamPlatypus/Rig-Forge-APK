@@ -52,6 +52,8 @@ export interface StagePackage {
   stateMachine: { initialState: string; states: StageState[]; transitions: StageTransition[] };
   knowledgeBase: Array<{ id: string; title: string; tags: string[]; content: string }>;
   mcpTools: string[];
+  /** The whole character, for Stage Framework to draw live instead of showing the picture. */
+  rigProfile?: Omit<AvatarProfile, 'stage'>;
   updatedAt: string;
 }
 
@@ -396,6 +398,13 @@ export function buildStagePackage(
     ...skipped.map((label) => `The reaction "${label}" was left out because its trigger has no plain word in it.`),
   ];
 
+  // The Stage answers already fill the fields below, so the character goes without them.
+  const { stage: _stage, ...cleanProfile } = profile;
+  const rigProfile: Omit<AvatarProfile, 'stage'> = {
+    ...cleanProfile,
+    environment: cleanProfile.environment ?? environment,
+  };
+
   const stagePackage: StagePackage = {
     formatVersion: '1.0.0',
     id,
@@ -458,14 +467,15 @@ export function buildStagePackage(
       },
     ],
     mcpTools: ['stage.read_context', 'rag.search_local'],
+    rigProfile,
     updatedAt: new Date().toISOString(),
   };
   return { stagePackage, notes };
 }
 
 /**
- * Stage Framework's own import rules, plus two gaps in them: it accepts a transition without
- * keywords and a note without tags, then the character never replies or its knowledge screen crashes.
+ * Stage Framework's own import rules. Its rule for `rigProfile` is left out, because every Rig Forge
+ * character has the parts it asks for.
  */
 export function validateStagePackage(pkg: StagePackage): StageIssue[] {
   const issues: StageIssue[] = [];
