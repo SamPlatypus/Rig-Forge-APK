@@ -11,13 +11,13 @@ import type { AvatarProfile, ReactionRule } from './types';
 const getProfile = (id: string) => cloneProfile(BUILTIN_PROFILES.find((p) => p.id === id)!);
 const convert = (profile: AvatarProfile) => buildStagePackage(profile).stagePackage;
 
-/** The same first-match, plain-text lookup Stage Framework does. */
-function hear(pkg: StagePackage, message: string): string {
+/** The same first-match, plain-text lookup Stage Framework does. Without a match it stays put. */
+function hear(pkg: StagePackage, message: string, current = 'idle'): string {
   const text = ` ${message}`.toLowerCase();
   const match = pkg.stateMachine.transitions.find((t) =>
     t.triggerKeywords.some((keyword) => text.includes(keyword))
   );
-  return pkg.stateMachine.states.find((s) => s.id === (match?.to ?? 'idle'))!.label;
+  return pkg.stateMachine.states.find((s) => s.id === (match?.to ?? current))!.label;
 }
 
 function withReactions(rules: Array<Partial<ReactionRule>>): AvatarProfile {
@@ -89,7 +89,7 @@ test('any other question mark goes to the first question reaction, as in Rig For
   assert.equal(hear(pkg, 'Hello, is it raining?'), 'Hello');
 });
 
-test('regular expressions become plain words, and ones without any are reported', () => {
+test('regular expressions become plain words, and ones without any still get their own state', () => {
   const profile = withReactions([
     { label: 'Colour', pattern: 'colou?r' },
     { label: 'Praise', pattern: '^(good|great) job$' },
@@ -102,9 +102,16 @@ test('regular expressions become plain words, and ones without any are reported'
   assert.equal(hear(stagePackage, 'a great job'), 'Praise');
   assert.equal(hear(stagePackage, 'the frog.'), 'Edge');
   assert.deepEqual(
-    notes.filter((note) => note.includes('left out')).map((note) => note.split('"')[1]),
-    ['Digits', 'Broken']
+    stagePackage.stateMachine.states.map((state) => state.label),
+    ['Idle', 'Colour', 'Praise', 'Edge', 'Digits', 'Broken']
   );
+  assert.deepEqual(validateStagePackage(stagePackage), []);
+  assert.deepEqual(notes, buildStagePackage(getProfile('pip-frog')).notes);
+});
+
+test('a reaction without keywords also ends when a message does not call for it', () => {
+  const pkg = convert(withReactions([{ label: 'Dots', pattern: '...' }]));
+  assert.equal(hear(pkg, 'tell me about ponds', 'dots'), 'Idle');
 });
 
 test('reactions with the same or an empty label get their own IDs', () => {

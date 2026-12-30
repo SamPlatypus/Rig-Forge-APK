@@ -251,17 +251,12 @@ function buildStateMachine(reactions: ReactionRule[]) {
   ];
   const transitions: StageTransition[] = [];
   const lastResorts: StageTransition[] = [];
-  const skipped: string[] = [];
   let questionMark: StageTransition | undefined;
 
   reactions.forEach((rule, index) => {
     const label = clean(rule.label) || `Reaction ${index + 1}`;
     const words = triggerWords(rule.pattern);
     const isQuestion = rule.triggerType === 'question';
-    if (words.length === 0 && !isQuestion) {
-      skipped.push(label);
-      return;
-    }
 
     const base = slugify(label) || `reaction-${index + 1}`;
     let id = base;
@@ -279,6 +274,7 @@ function buildStateMachine(reactions: ReactionRule[]) {
     });
 
     const goHere = (triggerKeywords: string[]) => ({ from: '*', to: id, triggerKeywords, reason: label });
+    // Without keywords the state is still used: Stage Framework reads triggers from `rigProfile` first.
     if (words.length > 0) transitions.push(goHere(words.flatMap(toKeywords)));
     // Rig Forge sends any other message with a question mark to the first question reaction.
     if (isQuestion) questionMark ??= goHere(['?']);
@@ -301,10 +297,10 @@ function buildStateMachine(reactions: ReactionRule[]) {
   transitions.push(...lastResorts);
   // Stage Framework keeps a character in its last state. The space matches every message, so a
   // reaction ends as soon as a message does not call for one, as it does in Rig Forge.
-  if (transitions.length > 0) {
+  if (reactions.length > 0) {
     transitions.push({ from: '*', to: 'idle', triggerKeywords: [' '], reason: BACK_TO_IDLE });
   }
-  return { stateMachine: { initialState: 'idle', states, transitions }, skipped };
+  return { initialState: 'idle', states, transitions };
 }
 
 function buildTone(profile: AvatarProfile, voice: VoiceProfile): StagePackage['tone'] {
@@ -395,7 +391,6 @@ export function buildStagePackage(
   const environment = profile.environment ?? getDefaultEnvironmentForSpecies(species.id, profile.id);
   const palette = getHabitatVisualPalette(environment);
   const biome = clean(environment.habitat.type).replace(/_/g, ' ') || 'home';
-  const { stateMachine, skipped } = buildStateMachine(reactions);
   const pitch = clamp(voice.pitch, PITCH_LIMITS);
   const speed = clamp(voice.speed, SPEED_LIMITS);
   const id = clean(profile.id).length >= 2 ? clean(profile.id) : `character-${slugify(name)}`;
@@ -407,7 +402,6 @@ export function buildStagePackage(
     ...(pitch !== clamp(voice.pitch, [0, 9])
       ? [`Voice pitch changed from ${voice.pitch} to ${pitch}, the closest Stage Framework accepts.`]
       : []),
-    ...skipped.map((label) => `The reaction "${label}" was left out because its trigger has no plain word in it.`),
   ];
 
   // The Stage answers already fill the fields below, so the character goes without them.
@@ -463,7 +457,7 @@ export function buildStagePackage(
       },
       idleAnimation: 'breathing',
     },
-    stateMachine,
+    stateMachine: buildStateMachine(reactions),
     knowledgeBase: [
       {
         id: `${id}-about`,
