@@ -217,13 +217,28 @@ function longestPlainText(regex: string): string {
   return runs.map((run) => run.trim()).sort((a, b) => b.length - a.length)[0];
 }
 
+/** Rig Forge looks for a trigger that is not a valid pattern, such as ":)", as plain text. */
+function isPlainText(trigger: string): boolean {
+  try {
+    new RegExp(trigger);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 function triggerWords(pattern: string): string[] {
-  const words = clean(pattern)
+  const asWritten = isPlainText(pattern);
+  const alternatives = clean(pattern)
     .replace(/\(\?(?:[:=!]|<[=!])/g, '(')
-    .split('|')
-    .map((part) => longestPlainText(part).toLowerCase());
-  // A single letter would match almost any message; a single "?" or emoji is fine.
-  return [...new Set(words)].filter((word) => word.length > 1 || /[^\p{L}\p{N}]/u.test(word));
+    .match(/(?:\\.|[^|])+/g); // not split at an escaped "\|"
+  const words = (alternatives ?? []).map((part) =>
+    (asWritten ? part.trim() : longestPlainText(part)).toLowerCase()
+  );
+  // One letter, or one sign such as ":", is in almost any message; a "?", "!", "…" or emoji is fine.
+  return [...new Set(words)].filter(
+    (word) => word.length > 1 || /[?!…]|\p{Extended_Pictographic}/u.test(word)
+  );
 }
 
 const isShortWord = (word: string) => /^\p{L}{2}$/u.test(word);

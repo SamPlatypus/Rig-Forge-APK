@@ -109,6 +109,20 @@ test('regular expressions become plain words, and ones without any still get the
   assert.deepEqual(notes, buildStagePackage(getProfile('pip-frog')).notes);
 });
 
+test('a smiley is not set off by the punctuation in an ordinary message', () => {
+  const mark = (pattern: string) => convert(withReactions([{ label: 'Mark', pattern }]));
+  const smileys = [':)', ':(', ';)', '=)', '(:', '8-)', '^_^', '>.<', '@.@', '\\o/', ':\\|', ':-?\\)'];
+  for (const smiley of smileys) {
+    for (const message of ['Note: one; two = 3', 'From 8-9 pm', 'my_file -> me@home', 'and/or']) {
+      assert.equal(hear(mark(smiley), message), 'Idle', `${smiley} in "${message}"`);
+    }
+  }
+  assert.equal(hear(mark(':)'), 'Thanks :)'), 'Mark');
+  assert.equal(hear(mark(':\\|'), 'Hm :|'), 'Mark');
+  for (const message of ['Yay!', 'Thanks :)']) assert.equal(hear(mark('yay|:)'), message), 'Mark');
+  for (const message of ['Ready?', 'Love ❤']) assert.equal(hear(mark('(\\?|❤)'), message), 'Mark');
+});
+
 test('a reaction without keywords also ends when a message does not call for it', () => {
   const pkg = convert(withReactions([{ label: 'Dots', pattern: '...' }]));
   assert.equal(hear(pkg, 'tell me about ponds', 'dots'), 'Idle');
